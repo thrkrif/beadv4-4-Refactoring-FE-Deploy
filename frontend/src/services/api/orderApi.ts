@@ -5,7 +5,7 @@ const orderApi = {
     // POST /api/v1/orders
     // idempotencyKey가 같으면 여러 번 요청해도 주문은 하나만 만들어진다
     createOrder: async (data, idempotencyKey: string) => {
-        // data structure: { cartItemIds: [], zipCode: '', baseAddress: '', detailAddress: '' }
+        // data structure: { cartItemIds: [], zipCode: '', baseAddress: '', detailAddress: '', couponId?: number }
         return apiClient.post('/api/v1/orders', data, {
             isCritical: true,
             headers: { 'X-Idempotency-Key': idempotencyKey }
