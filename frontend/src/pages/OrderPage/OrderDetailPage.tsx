@@ -116,6 +116,9 @@ const OrderDetailPage = () => {
     if (!order) return null;
 
     const isOrderCancellable = order.state === 'PAYMENT_COMPLETED' || order.state === 'PENDING_PAYMENT';
+    // 일부를 취소한 주문에서도 아직 발송 전인 상품은 더 취소할 수 있다
+    const isItemCancellable = (item) => isOrderCancellable ||
+        (['PARTIALLY_CANCELLED', 'PARTIALLY_REFUNDED'].includes(order.state) && item.state === 'PAYMENT_COMPLETED');
 
     // Helper to get status color/text
     const getStatusInfo = (state) => {
@@ -201,7 +204,7 @@ const OrderDetailPage = () => {
                         }}>
                             <h3 style={{ fontSize: '1.1rem', fontWeight: 'bold', color: 'var(--text-primary)', margin: 0 }}>주문 상품 정보</h3>
                             {/* Actions for Cancellable Order */}
-                            {isOrderCancellable && (
+                            {(isOrderCancellable || selectedItems.length > 0) && (
                                 <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                                     {selectedItems.length > 0 && (
                                         <button
@@ -219,20 +222,22 @@ const OrderDetailPage = () => {
                                             선택 상품 취소
                                         </button>
                                     )}
-                                    <button
-                                        onClick={handleFullCancel}
-                                        disabled={isCancelling}
-                                        className="btn btn-outline"
-                                        style={{
-                                            fontSize: '0.85rem',
-                                            padding: '6px 14px',
-                                            borderColor: 'var(--text-secondary)',
-                                            color: 'var(--text-primary)',
-                                            opacity: isCancelling ? 0.5 : 1
-                                        }}
-                                    >
-                                        주문 전체 취소
-                                    </button>
+                                    {isOrderCancellable && (
+                                        <button
+                                            onClick={handleFullCancel}
+                                            disabled={isCancelling}
+                                            className="btn btn-outline"
+                                            style={{
+                                                fontSize: '0.85rem',
+                                                padding: '6px 14px',
+                                                borderColor: 'var(--text-secondary)',
+                                                color: 'var(--text-primary)',
+                                                opacity: isCancelling ? 0.5 : 1
+                                            }}
+                                        >
+                                            주문 전체 취소
+                                        </button>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -240,6 +245,7 @@ const OrderDetailPage = () => {
                         <div style={{ display: 'flex', flexDirection: 'column' }}>
                             {order.items?.map((item, idx) => {
                                 const isSelected = selectedItems.includes(item.orderItemId);
+                                const itemStatus = getStatusInfo(item.state);
                                 return (
                                     <div key={item.orderItemId || idx} style={{
                                         padding: '24px 30px',
@@ -249,18 +255,15 @@ const OrderDetailPage = () => {
                                         borderBottom: idx < order.items.length - 1 ? '1px solid var(--border-subtle)' : 'none'
                                     }}>
                                         {/* Checkbox for partial cancel */}
-                                        {isOrderCancellable && (
+                                        {isItemCancellable(item) && (
                                             <div style={{ display: 'flex', alignItems: 'center' }}>
-                                                {item.state === 'CANCELLED' ? (
-                                                    <span style={{ fontSize: '0.75rem', fontWeight: 'bold', color: '#e53935', padding: '4px 8px', backgroundColor: '#ffebee', borderRadius: '4px' }}>취소됨</span>
-                                                ) : (
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={isSelected}
-                                                        onChange={() => handleCheckboxChange(item.orderItemId)}
-                                                        style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: 'var(--accent-primary)' }}
-                                                    />
-                                                )}
+                                                <input
+                                                    type="checkbox"
+                                                    aria-label={`${item.productName} 선택`}
+                                                    checked={isSelected}
+                                                    onChange={() => handleCheckboxChange(item.orderItemId)}
+                                                    style={{ width: '20px', height: '20px', cursor: 'pointer', accentColor: 'var(--accent-primary)' }}
+                                                />
                                             </div>
                                         )}
 
@@ -288,9 +291,10 @@ const OrderDetailPage = () => {
                                             <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', margin: 0 }}>
                                                 수량: {item.quantity ?? 0}개 | 개당 {formatPrice(item.salePrice ?? item.price)}원
                                             </p>
+                                            <span style={{ display: 'inline-block', marginTop: '8px', fontSize: '0.75rem', fontWeight: 'bold', color: itemStatus.color, padding: '4px 8px', backgroundColor: itemStatus.bg, borderRadius: '4px' }}>{itemStatus.text}</span>
                                             {item.trackingNumber && (
                                                 <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', margin: '6px 0 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                    <Truck size={16} /> {getStatusInfo(item.state).text} · {item.carrier} {item.trackingNumber}
+                                                    <Truck size={16} /> {item.carrier} {item.trackingNumber}
                                                 </p>
                                             )}
                                         </div>
