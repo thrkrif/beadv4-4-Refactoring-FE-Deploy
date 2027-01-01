@@ -49,7 +49,7 @@ const Header = () => {
                     {isLoggedIn && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                             <Link to="/coupons" className="header-mypage-link" title="쿠폰 보관함"><Ticket size={18} /><span>쿠폰</span></Link>
-                            <Link to="/shipments" className="header-mypage-link" title="배송 조회"><Truck size={18} /><span>배송</span></Link>
+                            {(user?.role === 'SELLER' || user?.role === 'ADMIN') && <Link to="/shipments" className="header-mypage-link" title="배송 관리"><Truck size={18} /><span>배송</span></Link>}
                             {user?.role === 'ADMIN' && <Link to="/admin/coupons" className="header-mypage-link" title="관리자 쿠폰 관리"><ShieldCheck size={18} /><span>관리</span></Link>}
                         </div>
                     )}
