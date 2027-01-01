@@ -288,6 +288,11 @@ const OrderDetailPage = () => {
                                             <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', margin: 0 }}>
                                                 수량: {item.quantity ?? 0}개 | 개당 {formatPrice(item.salePrice ?? item.price)}원
                                             </p>
+                                            {item.trackingNumber && (
+                                                <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', margin: '6px 0 0', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                                    <Truck size={16} /> {getStatusInfo(item.state).text} · {item.carrier} {item.trackingNumber}
+                                                </p>
+                                            )}
                                         </div>
                                     </div>
                                 );
