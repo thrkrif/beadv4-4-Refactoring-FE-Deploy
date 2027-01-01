@@ -9,48 +9,12 @@ const formatDiscount = (coupon: any) => coupon.discountType === 'PERCENTAGE'
     ? `${coupon.discountValue}% 할인`
     : `${Number(coupon.discountValue || 0).toLocaleString()}원 할인`;
 
-const DEMO_COUPONS = [
-    {
-        id: 'demo-welcome',
-        code: 'THOCK-WELCOME',
-        name: '첫 구매 웰컴 쿠폰',
-        discountType: 'PERCENTAGE',
-        discountValue: 10,
-        minimumOrderAmount: 30000,
-        maximumDiscountAmount: 10000,
-        totalQuantity: 1000,
-        issuedQuantity: 248,
-        startsAt: '2026-01-01T00:00:00',
-        expiresAt: '2026-12-31T23:59:59',
-        active: true,
-        isDemo: true
-    },
-    {
-        id: 'demo-keyboard',
-        code: 'THOCK-KEYBOARD-5000',
-        name: '키보드 카테고리 할인',
-        discountType: 'FIXED',
-        discountValue: 5000,
-        minimumOrderAmount: 50000,
-        maximumDiscountAmount: null,
-        totalQuantity: 500,
-        issuedQuantity: 91,
-        startsAt: '2026-01-01T00:00:00',
-        expiresAt: '2026-09-30T23:59:59',
-        active: true,
-        isDemo: true
-    }
-];
+const isExpired = (coupon: any) => new Date(coupon.expiresAt) <= new Date();
+const isSoldOut = (coupon: any) => coupon.issuedQuantity >= coupon.totalQuantity;
 
-const DEMO_COUPONS_STORAGE_KEY = 'thock-demo-coupons';
-
-const getDemoCoupons = () => {
-    try {
-        const stored = JSON.parse(localStorage.getItem(DEMO_COUPONS_STORAGE_KEY) || '[]');
-        return Array.isArray(stored) ? stored : [];
-    } catch {
-        return [];
-    }
+const getMyCouponStatus = (coupon: any) => {
+    if (coupon.status === 'USED') return '사용 완료';
+    return isExpired(coupon) ? '기간 만료' : '사용 가능';
 };
 
 const CouponPage = () => {
@@ -59,38 +23,27 @@ const CouponPage = () => {
     const [availableCoupons, setAvailableCoupons] = useState<any[]>([]);
     const [myCoupons, setMyCoupons] = useState<any[]>([]);
     const [loading, setLoading] = useState(true);
-    const [issuingId, setIssuingId] = useState<string | number | null>(null);
+    const [issuingId, setIssuingId] = useState<number | null>(null);
     const [message, setMessage] = useState('');
-    const [usingDemoData, setUsingDemoData] = useState(false);
 
     const load = async () => {
-        setLoading(true);
-        setMessage('');
-        let available: any[] = [];
-        let mine: any[] = [];
+        // 쿠폰 API는 로그인해야 부를 수 있다
+        if (!isLoggedIn) {
+            setAvailableCoupons([]);
+            setMyCoupons([]);
+            setLoading(false);
+            return;
+        }
 
         try {
-            available = toArray(await couponApi.getAvailableCoupons());
-        } catch (error) {
-            console.error('발급 가능한 쿠폰 조회 실패:', error);
-        }
-
-        if (isLoggedIn) {
-            try {
-                mine = toArray(await couponApi.getMyCoupons());
-            } catch (error) {
-                console.error('내 쿠폰 조회 실패:', error);
-            }
-        }
-
-        const demoMine = getDemoCoupons();
-        const shouldUseDemoData = import.meta.env.DEV && available.length === 0;
-        setUsingDemoData(shouldUseDemoData);
-        setAvailableCoupons(shouldUseDemoData ? DEMO_COUPONS : available);
-        setMyCoupons([...mine, ...demoMine]);
-        setLoading(false);
-        if (shouldUseDemoData) {
-            setMessage('현재 서버에 등록된 쿠폰이 없어 데모 쿠폰을 보여드리고 있어요.');
+            const [available, mine] = await Promise.all([couponApi.getAvailableCoupons(), couponApi.getMyCoupons()]);
+            setAvailableCoupons(toArray(available));
+            setMyCoupons(toArray(mine));
+        } catch (error: any) {
+            console.error('쿠폰 조회 실패:', error);
+            setMessage(error?.message || '쿠폰을 불러오지 못했습니다.');
+        } finally {
+            setLoading(false);
         }
     };
 
@@ -99,33 +52,13 @@ const CouponPage = () => {
     }, [authLoading, isLoggedIn]);
 
     const issue = async (coupon: any) => {
-        if (!isLoggedIn) {
-            navigate('/login');
-            return;
-        }
-
         const couponId = coupon.id;
         setIssuingId(couponId);
 
         try {
-            if (coupon.isDemo) {
-                const demoMine = getDemoCoupons();
-                if (!demoMine.some((mine) => mine.couponId === coupon.id)) {
-                    const ownedDemoCoupon = {
-                        ...coupon,
-                        couponId: coupon.id,
-                        status: 'AVAILABLE',
-                        isDemo: true
-                    };
-                    localStorage.setItem(DEMO_COUPONS_STORAGE_KEY, JSON.stringify([...demoMine, ownedDemoCoupon]));
-                    setMyCoupons((previous) => [...previous, ownedDemoCoupon]);
-                }
-                setMessage('데모 쿠폰을 발급받았습니다. 현재 개발환경 화면 확인용으로 저장했어요.');
-            } else {
-                await couponApi.issueCoupon(couponId);
-                setMessage('쿠폰을 발급받았습니다.');
-                await load();
-            }
+            await couponApi.issueCoupon(couponId);
+            await load();
+            setMessage('쿠폰을 발급받았습니다.');
         } catch (error: any) {
             setMessage(error?.response?.data?.message || error?.message || '쿠폰 발급에 실패했습니다.');
         } finally {
@@ -168,10 +101,9 @@ const CouponPage = () => {
             <section style={{ marginBottom: '45px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '18px' }}>
                     <h2 style={{ fontSize: '1.25rem', margin: 0 }}>받을 수 있는 쿠폰</h2>
-                    {usingDemoData && <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>DEMO DATA</span>}
                 </div>
                 {availableCoupons.length === 0 ? (
-                    <div className="card" style={{ padding: '35px', color: 'var(--text-secondary)' }}>현재 발급 가능한 쿠폰이 없습니다.</div>
+                    <div className="card" style={{ padding: '35px', color: 'var(--text-secondary)' }}>{isLoggedIn ? '현재 발급 가능한 쿠폰이 없습니다.' : '로그인하면 받을 수 있는 쿠폰을 보여드립니다.'}</div>
                 ) : (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '18px' }}>
                         {availableCoupons.map((coupon) => {
@@ -188,8 +120,8 @@ const CouponPage = () => {
                                     <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
                                         {Number(coupon.minimumOrderAmount || 0).toLocaleString()}원 이상 구매 시 · {new Date(coupon.expiresAt).toLocaleDateString()}까지
                                     </p>
-                                    <button className="btn btn-primary" disabled={owned || issuingId === coupon.id} onClick={() => issue(coupon)}>
-                                        {owned ? <><Check size={16} /> 발급 완료</> : issuingId === coupon.id ? '발급 중...' : isLoggedIn ? '쿠폰 받기' : '로그인하고 받기'}
+                                    <button className="btn btn-primary" disabled={owned || isSoldOut(coupon) || issuingId === coupon.id} onClick={() => issue(coupon)}>
+                                        {owned ? <><Check size={16} /> 발급 완료</> : isSoldOut(coupon) ? '소진됨' : issuingId === coupon.id ? '발급 중...' : '쿠폰 받기'}
                                     </button>
                                 </div>
                             );
@@ -216,8 +148,8 @@ const CouponPage = () => {
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                     <code style={{ padding: '8px 10px', background: 'var(--bg-secondary)', borderRadius: '8px' }}>{coupon.code}</code>
                                     <button className="btn btn-outline" onClick={() => copyCode(coupon.code)} aria-label="쿠폰 코드 복사"><Copy size={16} /></button>
-                                    <span style={{ color: coupon.status === 'AVAILABLE' ? 'var(--accent-primary)' : 'var(--text-muted)', fontSize: '0.85rem' }}>
-                                        {coupon.status === 'AVAILABLE' ? '사용 가능' : '사용 완료'}
+                                    <span style={{ color: getMyCouponStatus(coupon) === '사용 가능' ? 'var(--accent-primary)' : 'var(--text-muted)', fontSize: '0.85rem' }}>
+                                        {getMyCouponStatus(coupon)}
                                     </span>
                                 </div>
                             </div>

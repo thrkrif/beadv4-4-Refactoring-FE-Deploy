@@ -62,7 +62,7 @@ const OrderPage = () => {
         couponApi.getMyCoupons()
             .then((response) => {
                 const coupons = Array.isArray(response) ? response : (response?.data || []);
-                setMyCoupons(coupons.filter((coupon) => coupon.status === 'AVAILABLE'));
+                setMyCoupons(coupons.filter((coupon) => coupon.status === 'AVAILABLE' && new Date(coupon.expiresAt) > new Date()));
             })
             .catch(() => setMyCoupons([]));
     }, []);
@@ -150,9 +150,13 @@ const OrderPage = () => {
                         <label style={{ display: 'block', marginBottom: '8px', fontWeight: 700 }}>쿠폰 사용</label>
                         <select value={selectedCouponId} onChange={(e) => setSelectedCouponId(e.target.value)} style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid var(--border-subtle)', background: '#fff', color: 'var(--text-primary)' }}>
                             <option value="">사용할 쿠폰을 선택하세요</option>
-                            {myCoupons.map((coupon) => <option key={coupon.id} value={coupon.couponId}>{coupon.name} · {coupon.code}</option>)}
+                            {myCoupons.map((coupon) => (
+                                <option key={coupon.id} value={coupon.couponId} disabled={cartData.totalAmount < coupon.minimumOrderAmount}>
+                                    {coupon.name} · {coupon.discountType === 'PERCENTAGE' ? `${coupon.discountValue}%` : `${coupon.discountValue.toLocaleString()}원`} 할인 ({coupon.minimumOrderAmount.toLocaleString()}원 이상)
+                                </option>
+                            ))}
                         </select>
-                        <p style={{ margin: '8px 0 0', color: 'var(--text-secondary)', fontSize: '0.82rem' }}>최소 주문 금액 등 쿠폰 조건은 주문 시 서버에서 확인합니다.</p>
+                        <p style={{ margin: '8px 0 0', color: 'var(--text-secondary)', fontSize: '0.82rem' }}>할인된 금액은 주문한 뒤 결제 화면에서 확인할 수 있습니다.</p>
                     </div>
                 </div>
 
