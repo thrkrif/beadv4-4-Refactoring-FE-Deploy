@@ -6,6 +6,7 @@ import paymentApi from '../../services/api/paymentApi';
 import productApi from '../../services/api/productApi';
 import settlementApi from '../../services/api/settlementApi';
 import WithdrawalModal from '../../components/payment/WithdrawalModal';
+import Pagination from '../../components/Pagination';
 import { useAuth } from '../../contexts/AuthContext';
 import { ShoppingBag, Wallet, History, Package, TrendingUp, DollarSign, Calendar, ChevronRight } from 'lucide-react';
 
@@ -28,6 +29,8 @@ const MyPage = () => {
     };
     const [activeTab, setActiveTab] = useState(resolveInitialTab);
     const [orders, setOrders] = useState([]);
+    const [orderPage, setOrderPage] = useState(0);
+    const [orderTotalPages, setOrderTotalPages] = useState(0);
     const [walletInfo, setWalletInfo] = useState(null);
     const [financialLogs, setFinancialLogs] = useState([]);
     const [paymentLogs, setPaymentLogs] = useState([]);
@@ -43,6 +46,19 @@ const MyPage = () => {
     const [isWithdrawalModalOpen, setIsWithdrawalModalOpen] = useState(false);
 
     const isSeller = user?.role === 'SELLER';
+
+    const fetchOrders = async (page: number) => {
+        try {
+            const orderData = await orderApi.getMyOrders(page);
+            setOrders(orderData?.content || []);
+            setOrderPage(page);
+            setOrderTotalPages(orderData?.totalPages || 0);
+        } catch (err) {
+            console.error('Orders fetch failed:', err);
+            setOrders([]);
+            setOrderTotalPages(0);
+        }
+    };
 
     const fetchFinanceData = async (sellerFlag = isSeller, currentTab = activeTab) => {
         const fetchWallet = async () => {
@@ -134,12 +150,7 @@ const MyPage = () => {
             setLoading(true);
             try {
                 const currentUser = await refresh();
-                try {
-                    const orderData = await orderApi.getMyOrders();
-                    setOrders(orderData || []);
-                } catch (orderErr) {
-                    setOrders([]);
-                }
+                await fetchOrders(0);
 
                 if (currentUser?.memberId) {
                     await fetchFinanceData(
@@ -321,10 +332,9 @@ const MyPage = () => {
                             ) : (
                                 orders.map(order => {
                                     const resolvedOrderId = resolveOrderId(order);
-                                    const representativeItem = order.items?.[0];
-                                    const othersCount = (order.items?.length || 0) - 1;
-                                    const representativeName = representativeItem
-                                        ? `${representativeItem.productName}${othersCount > 0 ? ` 외 ${othersCount}건` : ''}`
+                                    const othersCount = (order.itemCount || 0) - 1;
+                                    const representativeName = order.representativeProductName
+                                        ? `${order.representativeProductName}${othersCount > 0 ? ` 외 ${othersCount}건` : ''}`
                                         : '상품 정보 없음';
 
                                     return (
@@ -353,6 +363,7 @@ const MyPage = () => {
                                     );
                                 })
                             )}
+                            <Pagination page={orderPage} totalPages={orderTotalPages} onChange={fetchOrders} />
                         </div>
                     )}
 

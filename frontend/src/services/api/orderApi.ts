@@ -27,8 +27,9 @@ const orderApi = {
     },
 
     // GET /api/v1/orders (Order History)
-    getMyOrders: async () => {
-        return apiClient.get('/api/v1/orders');
+    // 응답: { content: [{ orderId, orderNumber, state, totalSalePrice, createdAt, representativeProductName, itemCount }], totalPages, ... }
+    getMyOrders: async (page = 0) => {
+        return apiClient.get('/api/v1/orders', { params: { page } });
     },
 
     // GET /api/v1/orders/{orderId} (Order Detail)
