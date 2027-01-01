@@ -12,24 +12,71 @@ const STATUS = {
     DELIVERED: { label: '배송 완료', color: '#2e7d32', icon: CheckCircle }
 };
 
+const errorMessage = (error: any, fallback: string) => error?.response?.data?.message || error?.message || fallback;
+
+const inputStyle = { padding: '10px 12px', border: '1px solid var(--border-subtle)', borderRadius: '8px' };
+
+type PendingItemProps = {
+    item: any;
+    onRegister: (orderItemId: number, carrier: string, trackingNumber: string) => Promise<void>;
+};
+
+const PendingItem = ({ item, onRegister }: PendingItemProps) => {
+    const [carrier, setCarrier] = useState('CJ대한통운');
+    const [trackingNumber, setTrackingNumber] = useState('');
+    const [submitting, setSubmitting] = useState(false);
+
+    const submit = async (event: React.FormEvent) => {
+        event.preventDefault();
+        setSubmitting(true);
+        await onRegister(item.orderItemId, carrier, trackingNumber);
+        setSubmitting(false);
+    };
+
+    return (
+        <form className="card" onSubmit={submit} style={{ padding: '22px 24px' }}>
+            <div style={{ color: 'var(--text-secondary)', fontSize: '0.84rem' }}>
+                주문번호 {item.orderNumber}{item.paymentDate && ` · ${new Date(item.paymentDate).toLocaleString('ko-KR')} 결제`}
+            </div>
+            <h3 style={{ margin: '8px 0 6px' }}>{item.productName} · {item.quantity}개</h3>
+            <div style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                {item.buyerName} · ({item.zipCode}) {item.baseAddress} {item.detailAddress}
+            </div>
+            <div style={{ marginTop: '16px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                <input required aria-label="택배사" placeholder="택배사" value={carrier} onChange={(e) => setCarrier(e.target.value)} style={{ ...inputStyle, flex: '1 1 140px' }} />
+                <input required aria-label="운송장 번호" placeholder="운송장 번호" value={trackingNumber} onChange={(e) => setTrackingNumber(e.target.value)} style={{ ...inputStyle, flex: '2 1 200px' }} />
+                <button className="btn btn-primary" type="submit" disabled={submitting}>송장 등록</button>
+            </div>
+        </form>
+    );
+};
+
 const ShippingPage = () => {
     const { user, isLoading: authLoading } = useAuth();
     const canManage = user?.role === 'SELLER' || user?.role === 'ADMIN';
-    const [shipments, setShipments] = useState<any[]>([]);
-    const [page, setPage] = useState(0);
-    const [totalPages, setTotalPages] = useState(0);
+    const [pending, setPending] = useState({ items: [] as any[], page: 0, totalPages: 0, total: 0 });
+    const [shipments, setShipments] = useState({ items: [] as any[], page: 0, totalPages: 0 });
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [message, setMessage] = useState('');
-    const [createForm, setCreateForm] = useState({ orderItemId: '', carrier: 'CJ대한통운', trackingNumber: '' });
 
-    const load = async (silent = false, targetPage = page) => {
-        if (silent) setRefreshing(true); else setLoading(true);
+    const loadPending = async (targetPage: number): Promise<void> => {
+        const response: any = await shippingApi.getPending(targetPage);
+        const items = response?.content || [];
+        // 마지막 페이지의 상품을 모두 등록하면 그 페이지가 없어진다
+        if (items.length === 0 && targetPage > 0) return loadPending(targetPage - 1);
+        setPending({ items, page: targetPage, totalPages: response?.totalPages || 0, total: response?.totalElements || 0 });
+    };
+
+    const loadShipments = async (targetPage: number) => {
+        const response: any = await shippingApi.getMine(targetPage);
+        setShipments({ items: response?.content || [], page: targetPage, totalPages: response?.totalPages || 0 });
+    };
+
+    const load = async (pendingPage = pending.page, shipmentPage = shipments.page) => {
+        setRefreshing(true);
         try {
-            const response = await shippingApi.getMine(targetPage);
-            setShipments(response?.content || []);
-            setPage(targetPage);
-            setTotalPages(response?.totalPages || 0);
+            await Promise.all([loadPending(pendingPage), loadShipments(shipmentPage)]);
         } catch (error) {
             console.error('배송 조회 실패:', error);
             setMessage('배송 정보를 불러오지 못했습니다.');
@@ -47,22 +94,21 @@ const ShippingPage = () => {
         try {
             await shippingApi.updateStatus(shipment.shipmentId, nextStatus);
             setMessage('배송 상태가 변경되었습니다.');
-            await load(true);
-        } catch (error: any) {
-            setMessage(error?.response?.data?.message || error?.message || '배송 상태 변경에 실패했습니다.');
+            await load();
+        } catch (error) {
+            setMessage(errorMessage(error, '배송 상태 변경에 실패했습니다.'));
         }
     };
 
-    const createShipment = async (event: React.FormEvent) => {
-        event.preventDefault();
+    const register = async (orderItemId: number, carrier: string, trackingNumber: string) => {
         try {
-            await shippingApi.create({ ...createForm, orderItemId: Number(createForm.orderItemId) });
-            setCreateForm({ orderItemId: '', carrier: 'CJ대한통운', trackingNumber: '' });
-            setMessage('배송 정보가 등록되었습니다.');
-            await load(true, 0);
-        } catch (error: any) {
-            setMessage(error?.response?.data?.message || error?.message || '배송 등록에 실패했습니다.');
+            await shippingApi.create({ orderItemId, carrier, trackingNumber });
+            setMessage('송장이 등록되었습니다.');
+        } catch (error) {
+            setMessage(errorMessage(error, '송장 등록에 실패했습니다.'));
         }
+        // 그사이 구매자가 취소해서 실패했을 수도 있으므로 실패해도 목록을 새로 읽는다
+        await load(pending.page, 0);
     };
 
     if (!authLoading && !canManage) {
@@ -86,29 +132,27 @@ const ShippingPage = () => {
                     <h1 style={{ margin: 0, fontSize: '2.2rem' }}>배송 관리</h1>
                     <p style={{ color: 'var(--text-secondary)', marginTop: '12px' }}>송장을 등록하고 배송 상태를 변경합니다.</p>
                 </div>
-                <button className="btn btn-outline" onClick={() => load(true)} disabled={refreshing}><RefreshCw size={16} /> 새로고침</button>
+                <button className="btn btn-outline" onClick={() => load()} disabled={refreshing}><RefreshCw size={16} style={{ marginRight: '6px' }} /> 새로고침</button>
             </div>
 
             {message && <div className="card" style={{ padding: '14px 18px', marginBottom: '20px', color: 'var(--accent-primary)' }}>{message}</div>}
 
-            {canManage && (
-                <form className="card" onSubmit={createShipment} style={{ padding: '22px 24px', marginBottom: '28px', display: 'grid', gap: '14px' }}>
-                    <h2 style={{ fontSize: '1.1rem', margin: 0 }}>배송 등록</h2>
-                    <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.86rem' }}>결제가 끝난 주문상품의 ID를 입력해 배송을 시작하세요.</p>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.4fr auto', gap: '10px' }}>
-                        <input required type="number" min="1" placeholder="주문상품 ID" value={createForm.orderItemId} onChange={(e) => setCreateForm({ ...createForm, orderItemId: e.target.value })} />
-                        <input required placeholder="택배사" value={createForm.carrier} onChange={(e) => setCreateForm({ ...createForm, carrier: e.target.value })} />
-                        <input required placeholder="운송장 번호" value={createForm.trackingNumber} onChange={(e) => setCreateForm({ ...createForm, trackingNumber: e.target.value })} />
-                        <button className="btn btn-primary" type="submit">등록</button>
-                    </div>
-                </form>
-            )}
-
-            {shipments.length === 0 ? (
-                <div className="card" style={{ padding: '70px 20px', textAlign: 'center', color: 'var(--text-secondary)' }}><Package size={44} style={{ opacity: 0.35, marginBottom: '12px' }} /><div>조회할 배송 정보가 없습니다.</div></div>
+            <h2 style={{ fontSize: '1.3rem', margin: '0 0 14px' }}>발송할 상품 ({pending.total})</h2>
+            {pending.items.length === 0 ? (
+                <div className="card" style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--text-secondary)' }}>발송할 상품이 없습니다.</div>
             ) : (
                 <div style={{ display: 'grid', gap: '16px' }}>
-                    {shipments.map((shipment) => {
+                    {pending.items.map((item) => <PendingItem key={item.orderItemId} item={item} onRegister={register} />)}
+                    <Pagination page={pending.page} totalPages={pending.totalPages} onChange={(next) => load(next)} />
+                </div>
+            )}
+
+            <h2 style={{ fontSize: '1.3rem', margin: '40px 0 14px' }}>배송 목록</h2>
+            {shipments.items.length === 0 ? (
+                <div className="card" style={{ padding: '70px 20px', textAlign: 'center', color: 'var(--text-secondary)' }}><Package size={44} style={{ opacity: 0.35, marginBottom: '12px' }} /><div>등록한 배송이 없습니다.</div></div>
+            ) : (
+                <div style={{ display: 'grid', gap: '16px' }}>
+                    {shipments.items.map((shipment) => {
                         const status = STATUS[shipment.status] || STATUS.PREPARING;
                         const Icon = status.icon;
                         const next = shipment.status === 'PREPARING' ? 'SHIPPED' : shipment.status === 'SHIPPED' ? 'IN_TRANSIT' : shipment.status === 'IN_TRANSIT' ? 'DELIVERED' : null;
@@ -118,7 +162,7 @@ const ShippingPage = () => {
                                     <div>
                                         <div style={{ color: 'var(--text-secondary)', fontSize: '0.84rem' }}>주문번호 {shipment.orderNumber}</div>
                                         <h3 style={{ margin: '8px 0 6px' }}>{shipment.productName}</h3>
-                                        <div style={{ color: 'var(--text-secondary)', fontSize: '0.88rem' }}>주문상품 ID {shipment.orderItemId} · 상품 ID {shipment.productId}</div>
+                                        <div style={{ color: 'var(--text-secondary)', fontSize: '0.88rem' }}>상품 ID {shipment.productId}</div>
                                     </div>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: status.color, fontWeight: 700 }}><Icon size={19} /> {status.label}</div>
                                 </div>
@@ -129,7 +173,7 @@ const ShippingPage = () => {
                             </div>
                         );
                     })}
-                    <Pagination page={page} totalPages={totalPages} onChange={(next) => load(true, next)} />
+                    <Pagination page={shipments.page} totalPages={shipments.totalPages} onChange={(next) => load(pending.page, next)} />
                 </div>
             )}
         </div>
