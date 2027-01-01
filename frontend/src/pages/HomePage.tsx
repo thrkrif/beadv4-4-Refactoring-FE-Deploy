@@ -15,29 +15,10 @@ const HomePage = () => {
     useEffect(() => {
         let isMounted = true;
 
-        const enrichWithSalePrice = async (items) => {
-            const enriched = await Promise.all(
-                (items || []).map(async (item) => {
-                    try {
-                        const detail = await productApi.getProductDetail(item.id);
-                        return {
-                            ...item,
-                            salePrice: detail?.price ?? item.salePrice ?? item.price
-                        };
-                    } catch (error) {
-                        console.error(`failed to fetch product detail: ${item.id}`, error);
-                        return item;
-                    }
-                })
-            );
-            return enriched;
-        };
-
         const fetchCategoryProducts = async (category, setter) => {
             try {
                 const response = await productApi.getProducts(category, 0, 4);
-                const enriched = await enrichWithSalePrice(response.content || []);
-                if (isMounted) setter(enriched);
+                if (isMounted) setter(response.content || []);
             } catch (error) {
                 console.error(`failed to fetch ${category} products`, error);
                 if (isMounted) setter([]);

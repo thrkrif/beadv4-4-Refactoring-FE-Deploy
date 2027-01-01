@@ -24,55 +24,30 @@ const ProductPage = () => {
     const [searchInput, setSearchInput] = useState(keyword || '');
     const isSearchMode = Boolean(keyword);
 
-    const enrichWithSalePrice = async (items) => {
-        const enriched = await Promise.all(
-            (items || []).map(async (item) => {
-                try {
-                    const detail = await productApi.getProductDetail(item.id);
-                    return {
-                        ...item,
-                        originalPrice: item.originalPrice ?? item.price,
-                        salePrice: detail?.price ?? item.salePrice ?? item.price
-                    };
-                } catch (error) {
-                    console.error(`failed to fetch product detail: ${item.id}`, error);
-                    return item;
-                }
-            })
-        );
-        return enriched;
-    };
-
     const fetchProducts = async () => {
         setLoading(true);
         setError(null);
         try {
             const targetCategory = category === 'ALL' ? 'KEYBOARD' : category;
             const res = isSearchMode
-                ? await productApi.searchProducts(keyword)
+                ? await productApi.searchProducts(keyword, currentPage, PAGE_SIZE)
                 : await productApi.getProducts(targetCategory, currentPage, PAGE_SIZE);
 
-            const content = Array.isArray(res) ? res : (res.content || []);
-            const enrichedContent = await enrichWithSalePrice(content);
-            setProducts(enrichedContent);
+            const content = res?.content || [];
+            setProducts(content);
 
-            const productIds = enrichedContent.map((item) => item.id).filter(Boolean);
+            const productIds = content.map((item) => item.id).filter(Boolean);
             const summaryMap = productIds.length > 0
                 ? await reviewApi.getProductReviewSummaryMap(productIds)
                 : {};
             setReviewSummaryMap(summaryMap || {});
 
-            if (isSearchMode) {
-                setTotalElements(enrichedContent.length);
-                setTotalPages(1);
-            } else {
-                const resolvedTotalPages = Math.max(1, Number(res?.totalPages || 1));
-                const resolvedTotalElements = Number.isFinite(Number(res?.totalElements))
-                    ? Number(res.totalElements)
-                    : enrichedContent.length;
-                setTotalPages(resolvedTotalPages);
-                setTotalElements(resolvedTotalElements);
-            }
+            const resolvedTotalPages = Math.max(1, Number(res?.totalPages || 1));
+            const resolvedTotalElements = Number.isFinite(Number(res?.totalElements))
+                ? Number(res.totalElements)
+                : content.length;
+            setTotalPages(resolvedTotalPages);
+            setTotalElements(resolvedTotalElements);
         } catch (err) {
             console.error(err);
             setError(err);
@@ -105,7 +80,10 @@ const ProductPage = () => {
 
     const handleMovePage = (nextPage) => {
         if (nextPage < 0 || nextPage >= totalPages) return;
-        if (isSearchMode) return;
+        if (isSearchMode) {
+            setSearchParams({ keyword, page: String(nextPage) });
+            return;
+        }
         setSearchParams({ category, page: String(nextPage) });
     };
 
@@ -156,8 +134,7 @@ const ProductPage = () => {
                             ))}
                         </div>
 
-                        {!isSearchMode && (
-                            <div style={{ marginTop: '28px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '10px' }}>
+                        <div style={{ marginTop: '28px', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '10px' }}>
                                 <button
                                     className="btn btn-outline"
                                     onClick={() => handleMovePage(currentPage - 1)}
@@ -177,8 +154,7 @@ const ProductPage = () => {
                                 >
                                     다음
                                 </button>
-                            </div>
-                        )}
+                        </div>
                     </>
                 )}
             </main>
