@@ -17,6 +17,8 @@ import PaymentSuccessPage from './pages/PaymentPage/Success';
 import PaymentFailPage from './pages/PaymentPage/Fail';
 import MyPage from './pages/MyPage/Page';
 import OrderDetailPage from './pages/OrderPage/OrderDetailPage';
+import CouponPage from './pages/CouponPage/Page';
+import AdminCouponPage from './pages/AdminCouponPage/Page';
 
 function App() {
   return (
@@ -40,6 +42,8 @@ function App() {
             <Route path="/settlement" element={<SettlementPage />} />
             <Route path="/orders/:orderId" element={<OrderDetailPage />} />
             <Route path="/mypage" element={<MyPage />} />
+            <Route path="/coupons" element={<CouponPage />} />
+            <Route path="/admin/coupons" element={<AdminCouponPage />} />
           </Route>
         </Routes>
       </Router>

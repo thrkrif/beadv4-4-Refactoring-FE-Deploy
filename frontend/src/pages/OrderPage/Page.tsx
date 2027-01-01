@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import cartApi from '../../services/api/cartApi';
 import orderApi from '../../services/api/orderApi';
+import couponApi from '../../services/api/couponApi';
 
 const OrderPage = () => {
     const navigate = useNavigate();
@@ -15,6 +16,8 @@ const OrderPage = () => {
         detailAddress: ''
     });
     const idempotencyKeyRef = useRef(crypto.randomUUID());
+    const [myCoupons, setMyCoupons] = useState<any[]>([]);
+    const [selectedCouponId, setSelectedCouponId] = useState('');
 
     useEffect(() => {
         const selectedCartItemIds = Array.isArray(location.state?.selectedCartItemIds)
@@ -55,6 +58,15 @@ const OrderPage = () => {
         });
     }, [location.state, navigate]);
 
+    useEffect(() => {
+        couponApi.getMyCoupons()
+            .then((response) => {
+                const coupons = Array.isArray(response) ? response : (response?.data || []);
+                setMyCoupons(coupons.filter((coupon) => coupon.status === 'AVAILABLE' && new Date(coupon.expiresAt) > new Date()));
+            })
+            .catch(() => setMyCoupons([]));
+    }, []);
+
     const handleChange = (e) => {
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
@@ -70,12 +82,13 @@ const OrderPage = () => {
         if (!confirm('주문하시겠습니까?')) return;
 
         try {
-            const orderRequest = {
+            const orderRequest: any = {
                 cartItemIds: cartData.items.map(item => item.cartItemId),
                 zipCode: formData.zipCode,
                 baseAddress: formData.baseAddress,
                 detailAddress: formData.detailAddress
             };
+            if (selectedCouponId) orderRequest.couponId = Number(selectedCouponId);
 
             // 1. Create Order
             const response = await orderApi.createOrder(orderRequest, idempotencyKeyRef.current);
@@ -132,6 +145,18 @@ const OrderPage = () => {
                     <div style={{ marginTop: '20px', borderTop: '1px solid var(--border-subtle)', paddingTop: '15px', display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', fontSize: '1.1rem' }}>
                         <span>총 결제금액</span>
                         <span style={{ color: 'var(--accent-primary)' }}>{cartData.totalAmount.toLocaleString()}원</span>
+                    </div>
+                    <div style={{ marginTop: '18px', paddingTop: '16px', borderTop: '1px solid var(--border-subtle)' }}>
+                        <label style={{ display: 'block', marginBottom: '8px', fontWeight: 700 }}>쿠폰 사용</label>
+                        <select value={selectedCouponId} onChange={(e) => setSelectedCouponId(e.target.value)} style={{ width: '100%', padding: '12px', borderRadius: '8px', border: '1px solid var(--border-subtle)', background: '#fff', color: 'var(--text-primary)' }}>
+                            <option value="">사용할 쿠폰을 선택하세요</option>
+                            {myCoupons.map((coupon) => (
+                                <option key={coupon.id} value={coupon.couponId} disabled={cartData.totalAmount < coupon.minimumOrderAmount}>
+                                    {coupon.name} · {coupon.discountType === 'PERCENTAGE' ? `${coupon.discountValue}%` : `${coupon.discountValue.toLocaleString()}원`} 할인 ({coupon.minimumOrderAmount.toLocaleString()}원 이상)
+                                </option>
+                            ))}
+                        </select>
+                        <p style={{ margin: '8px 0 0', color: 'var(--text-secondary)', fontSize: '0.82rem' }}>할인된 금액은 주문한 뒤 결제 화면에서 확인할 수 있습니다.</p>
                     </div>
                 </div>
 
