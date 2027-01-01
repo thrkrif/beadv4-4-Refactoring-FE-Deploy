@@ -2,6 +2,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import orderApi from '../../services/api/orderApi';
+import CancelOrderButton from '../../components/payment/CancelOrderButton';
+import { PAYMENT_TIMEOUT_MINUTES, readPendingPayment, savePendingPayment, toPgOrderNumber } from '../../utils/pendingPayment';
 
 const clientKey = import.meta.env.VITE_TOSS_CLIENT_KEY;
 const TOSS_SDK_SRC = 'https://js.tosspayments.com/v1/payment';
@@ -13,17 +15,11 @@ const PaymentPage = () => {
     const location = useLocation();
     const [searchParams] = useSearchParams();
 
-    const readPendingPayment = () => {
-        try {
-            return JSON.parse(sessionStorage.getItem('pendingPayment') || 'null');
-        } catch {
-            return null;
-        }
-    };
-
     const amountFromQuery = Number(searchParams.get('amount') || 0);
     const orderNumberFromQuery = searchParams.get('orderNumber');
-    const pendingPayment = readPendingPayment();
+    // 다른 주문의 금액으로 결제하지 않도록 이 주문의 정보일 때만 쓴다
+    const savedPayment = readPendingPayment();
+    const pendingPayment = savedPayment?.orderId === orderId ? savedPayment : null;
     const pendingAmount = pendingPayment?.amount;
     const initialState = location.state || (amountFromQuery > 0 ? {
         amount: amountFromQuery,
@@ -35,6 +31,7 @@ const PaymentPage = () => {
     const [orderInfo, setOrderInfo] = useState(initialState);
     const [widgetError, setWidgetError] = useState(clientKey ? '' : '클라이언트 키가 없습니다. VITE_TOSS_CLIENT_KEY를 설정해주세요.');
     const [isSdkReady, setIsSdkReady] = useState(() => typeof window !== 'undefined' && !!window.TossPayments);
+    const [isWindowClosed, setIsWindowClosed] = useState(false);
     const tossPaymentsRef = useRef<TossPaymentsInstance | null>(null);
 
     useEffect(() => {
@@ -44,6 +41,11 @@ const PaymentPage = () => {
             orderApi.getOrderDetail(orderId)
                 .then(res => {
                     console.log('Fetched order detail:', res);
+                    if (res.state !== 'PENDING_PAYMENT') {
+                        alert(res.state === 'CANCELLED' ? '결제 기한이 지났거나 취소된 주문입니다. 다시 주문해주세요.' : '결제할 수 없는 주문입니다.');
+                        navigate(`/orders/${orderId}`, { replace: true });
+                        return;
+                    }
                     const resolvedAmount = Number(location.state?.amount || amountFromQuery || pendingAmount || 0);
                     setOrderInfo({
                         amount: resolvedAmount,
@@ -109,12 +111,16 @@ const PaymentPage = () => {
             return;
         }
 
+        const orderNumber = String(orderInfo.orderNumber || orderId);
+        savePendingPayment({ orderId: String(orderId), orderNumber, amount: Number(orderInfo.amount) });
+        setIsWindowClosed(false);
+
         try {
             console.log('Requesting payment...');
             await tossPayments.requestPayment('카드', {
                 amount: Number(orderInfo.amount),
-                orderId: String(orderInfo.orderNumber || orderId),
-                orderName: orderInfo.orderName || `주문번호 ${orderInfo.orderNumber || orderId}`,
+                orderId: toPgOrderNumber(orderNumber),
+                orderName: orderInfo.orderName || `주문번호 ${orderNumber}`,
                 customerName: orderInfo.customerName || '익명',
                 customerEmail: orderInfo.customerEmail || '',
                 successUrl: `${window.location.origin}/payment/success`,
@@ -122,7 +128,7 @@ const PaymentPage = () => {
             });
         } catch (error: any) {
             if (error?.code === 'USER_CANCEL') {
-                console.log('Payment window closed by user');
+                setIsWindowClosed(true);
             } else {
                 console.error('Payment Request Error:', error);
                 const errorCode = error?.code ? ` (${error.code})` : '';
@@ -153,6 +159,11 @@ const PaymentPage = () => {
                     </p>
                 )}
 
+                <p style={{ color: isWindowClosed ? 'var(--accent-error)' : 'var(--text-secondary)', fontSize: '0.92rem' }}>
+                    {isWindowClosed && '결제를 마치지 않았습니다. '}
+                    주문하고 {PAYMENT_TIMEOUT_MINUTES}분 안에 결제하지 않으면 자동으로 취소됩니다.
+                </p>
+
                 <button
                     onClick={handlePayment}
                     className="btn btn-primary"
@@ -166,8 +177,9 @@ const PaymentPage = () => {
                         cursor: isSdkReady && !widgetError ? 'pointer' : 'not-allowed'
                     }}
                 >
-                    {isSdkReady ? '결제하기' : '결제 모듈 로딩 중...'}
+                    {!isSdkReady ? '결제 모듈 로딩 중...' : isWindowClosed ? '다시 결제하기' : '결제하기'}
                 </button>
+                <CancelOrderButton orderId={String(orderId)} style={{ width: '100%', marginTop: '10px' }} />
             </div>
         </div>
     );
