@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ShoppingCart, User } from 'lucide-react';
+import { ShoppingCart, User, Ticket, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
 
 const Header = () => {
     const location = useLocation();
-    const { isLoggedIn } = useAuth();
+    const { isLoggedIn, user } = useAuth();
     const { cartCount } = useCart();
     const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -46,6 +46,13 @@ const Header = () => {
                         )}
                     </div>
 
+                    {isLoggedIn && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                            <Link to="/coupons" className="header-mypage-link" title="쿠폰 보관함"><Ticket size={18} /><span>쿠폰</span></Link>
+                            {user?.role === 'ADMIN' && <Link to="/admin/coupons" className="header-mypage-link" title="관리자 쿠폰 관리"><ShieldCheck size={18} /><span>관리</span></Link>}
+                        </div>
+                    )}
+
                     <Link to="/cart" className="header-cart-link" aria-label="장바구니">
                         <ShoppingCart size={22} color="var(--text-primary)" />
                         {cartCount > 0 && <span className="header-cart-badge">{cartCount}</span>}
@@ -75,6 +82,7 @@ const Header = () => {
                             <Link to="/products?category=KEYBOARD" className={`nav-link ${isActive('/products?category=KEYBOARD')}`}>키보드</Link>
                             <Link to="/products?category=SWITCH" className={`nav-link ${isActive('/products?category=SWITCH')}`}>스위치</Link>
                             <Link to="/products?category=KEYCAP" className={`nav-link ${isActive('/products?category=KEYCAP')}`}>키캡</Link>
+                            <Link to="/coupons" className={`nav-link ${isActive('/coupons')}`}>쿠폰 혜택</Link>
                         </div>
                     </nav>
 
