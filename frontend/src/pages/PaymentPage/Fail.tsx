@@ -1,7 +1,8 @@
 
 import React from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { XCircle } from 'lucide-react';
+import PaymentRetryActions from '../../components/payment/PaymentRetryActions';
 
 const PaymentFailPage = () => {
     const [searchParams] = useSearchParams();
@@ -17,10 +18,7 @@ const PaymentFailPage = () => {
                 <span style={{ color: 'var(--accent-error)', fontSize: '0.9rem' }}>{message} ({code})</span>
             </p>
 
-            <div style={{ display: 'flex', gap: '15px', justifyContent: 'center' }}>
-                <Link to="/cart" className="btn btn-primary">장바구니로 돌아가기</Link>
-                <Link to="/" className="btn btn-outline">홈으로 이동</Link>
-            </div>
+            <PaymentRetryActions />
         </div>
     );
 };
