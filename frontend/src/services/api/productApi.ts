@@ -72,8 +72,10 @@ const productApi = {
      * Search Products
      * GET /api/v1/products/search?keyword=...
      */
-    searchProducts: async (keyword) => {
-        return apiClient.get('/api/v1/products/search', { params: { keyword } });
+    searchProducts: async (keyword, page = 0, size = 10) => {
+        return apiClient.get('/api/v1/products/search', {
+            params: { keyword, page, size, sort: 'id,desc' }
+        });
     },
 
     /**

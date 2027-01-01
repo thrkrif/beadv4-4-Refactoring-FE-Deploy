@@ -30,8 +30,14 @@ const getApiBaseUrl = (): string => {
 
     try {
         const parsed = new URL(candidate);
-        if (parsed.protocol !== 'https:') {
-            console.warn('[apiClient] Non-HTTPS API base URL blocked in production. Falling back to default.');
+        const isLoopbackHttp = parsed.protocol === 'http:' && [
+            'localhost',
+            '127.0.0.1',
+            '[::1]'
+        ].includes(parsed.hostname);
+
+        if (parsed.protocol !== 'https:' && !isLoopbackHttp) {
+            console.warn('[apiClient] Non-HTTPS non-loopback API base URL blocked. Falling back to default.');
             return fallback;
         }
         return parsed.origin;

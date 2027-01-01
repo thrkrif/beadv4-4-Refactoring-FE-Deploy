@@ -118,9 +118,7 @@ const ReviewSection = ({ productId }) => {
         try {
             await reviewApi.createReview(productId, {
                 rating,
-                content,
-                authorId: user?.memberId ?? null,
-                authorName: user?.name || '회원'
+                content
             });
             setContent('');
             setRating(5);
@@ -138,9 +136,7 @@ const ReviewSection = ({ productId }) => {
         if (!confirmed) return;
 
         try {
-            await reviewApi.deleteReview(productId, reviewId, {
-                authorId: user?.memberId ?? null
-            });
+            await reviewApi.deleteReview(productId, reviewId);
             await fetchReviews();
         } catch (error) {
             console.error(error);

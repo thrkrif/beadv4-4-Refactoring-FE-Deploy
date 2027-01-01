@@ -44,8 +44,8 @@ const ProductDetailPage = () => {
                 // 상세 API가 imageUrl을 내려주지 않는 경우 검색 결과에서 보강
                 if (!imageUrl && detail?.name) {
                     try {
-                        const searched = await productApi.searchProducts(detail.name);
-                        const matched = (searched || []).find((item) => String(item.id) === String(numericId));
+                        const searched = await productApi.searchProducts(detail.name, 0, 10);
+                        const matched = (searched?.content || []).find((item) => String(item.id) === String(numericId));
                         imageUrl = matched?.imageUrl || '';
                         originalPrice = matched?.price || originalPrice;
                     } catch (searchError) {
