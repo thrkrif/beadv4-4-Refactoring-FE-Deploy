@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import cartApi from '../../services/api/cartApi';
 import orderApi from '../../services/api/orderApi';
@@ -14,6 +14,7 @@ const OrderPage = () => {
         baseAddress: '',
         detailAddress: ''
     });
+    const idempotencyKeyRef = useRef(crypto.randomUUID());
 
     useEffect(() => {
         const selectedCartItemIds = Array.isArray(location.state?.selectedCartItemIds)
@@ -77,7 +78,7 @@ const OrderPage = () => {
             };
 
             // 1. Create Order
-            const response = await orderApi.createOrder(orderRequest);
+            const response = await orderApi.createOrder(orderRequest, idempotencyKeyRef.current);
             const orderPk = response.orderId ?? response.data?.orderId;
             const orderNumber = response.orderNumber ?? response.data?.orderNumber;
             const amount = Number(response.pgAmount ?? response.data?.pgAmount ?? 0);
@@ -104,6 +105,8 @@ const OrderPage = () => {
 
         } catch (error) {
             console.error('❌ 주문 처리 중 에러:', error);
+            // 응답을 받았으면 새 주문으로 다시 시도한다. 응답이 없으면 주문이 만들어졌을 수 있어 같은 키를 쓴다
+            if (error.response) idempotencyKeyRef.current = crypto.randomUUID();
             alert(error.message || '주문 처리 중 오류가 발생했습니다.');
         }
     };
